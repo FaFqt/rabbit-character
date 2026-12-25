@@ -6,40 +6,52 @@
   <title>Lapin Rogue — Character 3D</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { overflow: hidden; background: #1a1a2e; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { overflow: hidden; background: #0d0d14; font-family: 'Segoe UI', system-ui, sans-serif; }
     #canvas-container { width: 100vw; height: 100vh; }
     #ui {
-      position: absolute; top: 20px; left: 20px; color: #e8e8e8;
-      background: rgba(0,0,0,0.6); padding: 16px 20px; border-radius: 12px;
-      backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,0.1);
-      max-width: 320px; pointer-events: none;
+      position: absolute; top: 24px; left: 24px; color: #e8e8e8;
+      background: rgba(10,10,16,0.65); padding: 18px 22px; border-radius: 14px;
+      backdrop-filter: blur(12px); border: 1px solid rgba(212,175,55,0.25);
+      max-width: 340px; pointer-events: none;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.5);
     }
-    #ui h1 { font-size: 18px; margin-bottom: 6px; color: #d4af37; }
-    #ui p { font-size: 12px; opacity: 0.7; line-height: 1.5; }
+    #ui h1 { font-size: 20px; margin-bottom: 6px; color: #d4af37; letter-spacing: 1px; }
+    #ui p { font-size: 12px; opacity: 0.65; line-height: 1.6; }
     #controls {
-      position: absolute; bottom: 20px; left: 20px; color: #e8e8e8;
-      background: rgba(0,0,0,0.6); padding: 12px 16px; border-radius: 10px;
-      backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,0.1);
-      font-size: 12px; pointer-events: none;
+      position: absolute; bottom: 24px; left: 24px; color: #e8e8e8;
+      background: rgba(10,10,16,0.65); padding: 14px 18px; border-radius: 12px;
+      backdrop-filter: blur(12px); border: 1px solid rgba(212,175,55,0.2);
+      font-size: 12px; pointer-events: none; line-height: 1.8;
     }
-    #controls span { color: #d4af37; }
+    #controls span { color: #d4af37; font-weight: 600; }
     #loading {
-      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-      background: #1a1a2e; color: #d4af37; font-size: 20px; z-index: 100;
-      transition: opacity 0.5s;
+      position: absolute; inset: 0; display: flex; flex-direction: column; gap: 16px;
+      align-items: center; justify-content: center; background: #0d0d14; z-index: 100;
+      transition: opacity 0.8s;
+    }
+    #loading .spinner {
+      width: 48px; height: 48px; border: 3px solid rgba(212,175,55,0.2);
+      border-top-color: #d4af37; border-radius: 50%; animation: spin 1s linear infinite;
+    }
+    #loading p { color: #d4af37; font-size: 14px; letter-spacing: 2px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #stats {
+      position: absolute; top: 24px; right: 24px; color: #888;
+      font-size: 11px; font-family: monospace; pointer-events: none; text-align: right;
     }
   </style>
 </head>
 <body>
-  <div id="loading">Chargement du character...</div>
+  <div id="loading"><div class="spinner"></div><p>CHARGEMENT DU CHARACTER</p></div>
   <div id="canvas-container"></div>
   <div id="ui">
-    <h1>🐰 Lapin Rogue</h1>
-    <p>Character design 3D — version low-poly stylisée.<br>Inspiré du concept art fantasy/rogue.</p>
+    <h1>🐰 LAPIN ROGUE</h1>
+    <p>Character 3D temps réel — PBR, post-processing cinématique.<br>Inspiré du concept art fantasy/rogue.</p>
   </div>
+  <div id="stats"></div>
   <div id="controls">
-    <span>Souris</span> : rotating &nbsp;·&nbsp; <span>Molette</span> : zoom<br>
-    <span>G</span> : toggle grille &nbsp;·&nbsp; <span>R</span> : reset vue
+    <span>Souris</span> orbiter &nbsp;·&nbsp; <span>Molette</span> zoom &nbsp;·&nbsp; <span>Clic-droit</span> pan<br>
+    <span>G</span> grille &nbsp;·&nbsp; <span>R</span> reset vue &nbsp;·&nbsp; <span>E</span> oreilles &nbsp;·&nbsp; <span>C</span> cape
   </div>
 
   <script type="importmap">
@@ -53,343 +65,839 @@
   <script type="module">
     import * as THREE from 'three';
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+    import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+    import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+    import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
-    // ===== Renderer =====
+    // ============================================================
+    // RENDERER
+    // ============================================================
     const container = document.getElementById('canvas-container');
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
+    renderer.toneMappingExposure = 1.15;
     container.appendChild(renderer.domElement);
 
-    // ===== Scene =====
+    // ============================================================
+    // SCÈNE & CAMÉRA
+    // ============================================================
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x1a1a2e);
-    scene.fog = new THREE.Fog(0x1a1a2e, 8, 25);
+    scene.background = new THREE.Color(0x0d0d14);
+    scene.fog = new THREE.FogExp2(0x0d0d14, 0.035);
 
-    // ===== Camera =====
-    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
-    camera.position.set(3, 2.5, 5);
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(2.8, 2.2, 4.5);
 
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, 1.2, 0);
+    controls.target.set(0, 1.25, 0);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.05;
-    controls.minDistance = 2;
-    controls.maxDistance = 15;
-    controls.maxPolarAngle = Math.PI * 0.52;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 1.5;
+    controls.maxDistance = 12;
+    controls.maxPolarAngle = Math.PI * 0.55;
 
-    // ===== Lights =====
-    const ambient = new THREE.AmbientLight(0x404060, 1.2);
+    // Environment PBR (reflections réalistes)
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+    // ============================================================
+    // LUMIÈRES CINÉMATIQUES
+    // ============================================================
+    const ambient = new THREE.AmbientLight(0x2a2a40, 0.6);
     scene.add(ambient);
 
-    const keyLight = new THREE.DirectionalLight(0xffe4b5, 2.5);
-    keyLight.position.set(5, 8, 5);
+    // Key light — chaud, ombres douces
+    const keyLight = new THREE.DirectionalLight(0xffe0b0, 3.2);
+    keyLight.position.set(4, 7, 4);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(2048, 2048);
     keyLight.shadow.camera.near = 0.5;
-    keyLight.shadow.camera.far = 30;
-    keyLight.shadow.camera.left = -5;
-    keyLight.shadow.camera.right = 5;
+    keyLight.shadow.camera.far = 25;
+    keyLight.shadow.camera.left = -4;
+    keyLight.shadow.camera.right = 4;
     keyLight.shadow.camera.top = 5;
-    keyLight.shadow.camera.bottom = -5;
+    keyLight.shadow.camera.bottom = -2;
+    keyLight.shadow.bias = -0.0005;
+    keyLight.shadow.radius = 4;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x88aaff, 1.5);
-    rimLight.position.set(-5, 4, -5);
+    // Rim light — froid bleuté, détoure le silhouete
+    const rimLight = new THREE.DirectionalLight(0x6a8aff, 2.2);
+    rimLight.position.set(-5, 3, -4);
     scene.add(rimLight);
 
-    const fillLight = new THREE.DirectionalLight(0x88ff88, 0.4);
-    fillLight.position.set(0, 2, 5);
+    // Fill light — vert subtil depuis le sol
+    const fillLight = new THREE.DirectionalLight(0x4a7a5a, 0.5);
+    fillLight.position.set(0, -1, 3);
     scene.add(fillLight);
 
-    // ===== Ground =====
-    const groundGeo = new THREE.CircleGeometry(8, 64);
-    const groundMat = new THREE.MeshStandardMaterial({ color: 0x2a2a3e, roughness: 0.9, metalness: 0.1 });
+    // Spotlight dramatique depuis au-dessus
+    const spot = new THREE.SpotLight(0xfff0d0, 40, 12, Math.PI * 0.22, 0.5, 1.5);
+    spot.position.set(0, 6, 1);
+    spot.target.position.set(0, 1, 0);
+    spot.castShadow = true;
+    spot.shadow.mapSize.set(1024, 1024);
+    spot.shadow.bias = -0.0003;
+    scene.add(spot, spot.target);
+
+    // ============================================================
+    // SOL — shader dégradé pierreux
+    // ============================================================
+    const groundGeo = new THREE.CircleGeometry(10, 64);
+    const groundMat = new THREE.ShaderMaterial({
+      uniforms: {
+        colorCenter: { value: new THREE.Color(0x2a2a32) },
+        colorEdge:   { value: new THREE.Color(0x0d0d14) },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: `
+        uniform vec3 colorCenter;
+        uniform vec3 colorEdge;
+        varying vec2 vUv;
+        void main() {
+          float d = distance(vUv, vec2(0.5)) * 2.0;
+          vec3 col = mix(colorCenter, colorEdge, smoothstep(0.0, 1.0, d));
+          gl_FragColor = vec4(col, 1.0);
+        }`,
+    });
     const ground = new THREE.Mesh(groundGeo, groundMat);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     scene.add(ground);
 
-    const grid = new THREE.GridHelper(16, 32, 0x444466, 0x2a2a3e);
-    grid.position.y = 0.01;
+    const grid = new THREE.GridHelper(20, 40, 0x3a3a4a, 0x1a1a24);
+    grid.position.y = 0.005;
+    grid.material.transparent = true;
+    grid.material.opacity = 0.35;
     scene.add(grid);
 
-    // ===== Materials =====
+    // ============================================================
+    // MATÉRIAUX PBR AVANCÉS
+    // ============================================================
     const M = {
-      furWhite:  new THREE.MeshStandardMaterial({ color: 0xf5f0e8, roughness: 0.9 }),
-      furPink:   new THREE.MeshStandardMaterial({ color: 0xe8b4b8, roughness: 0.8 }),
-      eye:       new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.2, metalness: 0.3 }),
-      eyeShine:  new THREE.MeshBasicMaterial({ color: 0xffffff }),
-      nose:      new THREE.MeshStandardMaterial({ color: 0xd48a8a, roughness: 0.6 }),
-      hoodGreen: new THREE.MeshStandardMaterial({ color: 0x2d4a3e, roughness: 0.7, side: THREE.DoubleSide }),
-      capeGreen: new THREE.MeshStandardMaterial({ color: 0x1e3a2e, roughness: 0.8, side: THREE.DoubleSide }),
-      gold:      new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.3, metalness: 0.9 }),
-      leather:   new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.8 }),
-      leatherDark: new THREE.MeshStandardMaterial({ color: 0x3a2818, roughness: 0.85 }),
-      metal:     new THREE.MeshStandardMaterial({ color: 0x888888, roughness: 0.4, metalness: 0.8 }),
-      blade:     new THREE.MeshStandardMaterial({ color: 0xc0c0d0, roughness: 0.2, metalness: 0.95 }),
-      arrowShaft: new THREE.MeshStandardMaterial({ color: 0x8a6a4a, roughness: 0.8 }),
-      feather:   new THREE.MeshStandardMaterial({ color: 0xe8e0d0, roughness: 0.9, side: THREE.DoubleSide }),
-      tail:      new THREE.MeshStandardMaterial({ color: 0xfaf5ee, roughness: 1.0 }),
+      // Fourrure avec sheen (duvet)
+      furWhite: new THREE.MeshPhysicalMaterial({
+        color: 0xf2ede4, roughness: 0.85, metalness: 0.0,
+        sheen: 1.0, sheenColor: 0xfff8ee, sheenRoughness: 0.6,
+      }),
+      furPink: new THREE.MeshPhysicalMaterial({
+        color: 0xe0a8ac, roughness: 0.75,
+        sheen: 0.8, sheenColor: 0xf5d0d4, sheenRoughness: 0.5,
+      }),
+      tailFluff: new THREE.MeshPhysicalMaterial({
+        color: 0xfaf6ef, roughness: 1.0,
+        sheen: 1.0, sheenColor: 0xffffff, sheenRoughness: 0.8,
+      }),
+      // Yeux ambrés avec clearcoat
+      eyeAmber: new THREE.MeshPhysicalMaterial({
+        color: 0x3a2a10, roughness: 0.15, metalness: 0.1,
+        clearcoat: 1.0, clearcoatRoughness: 0.1,
+        emissive: 0x1a0e00, emissiveIntensity: 0.4,
+      }),
+      eyeBlack: new THREE.MeshPhysicalMaterial({
+        color: 0x0a0a0a, roughness: 0.1, clearcoat: 1.0, clearcoatRoughness: 0.05,
+      }),
+      eyeShine: new THREE.MeshBasicMaterial({ color: 0xffffff }),
+      nosePink: new THREE.MeshPhysicalMaterial({
+        color: 0xc87a7a, roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.3,
+      }),
+      // Tissus — capuchon & cape verts avec sheen textile
+      hoodGreen: new THREE.MeshPhysicalMaterial({
+        color: 0x2e4a3c, roughness: 0.75, metalness: 0.05,
+        sheen: 0.6, sheenColor: 0x4a7a5e, sheenRoughness: 0.7,
+        side: THREE.DoubleSide,
+      }),
+      capeGreen: new THREE.MeshPhysicalMaterial({
+        color: 0x1c3228, roughness: 0.8,
+        sheen: 0.5, sheenColor: 0x3a6a4e, sheenRoughness: 0.8,
+        side: THREE.DoubleSide,
+      }),
+      capeLining: new THREE.MeshPhysicalMaterial({
+        color: 0x8a7a5a, roughness: 0.85, side: THREE.DoubleSide,
+        sheen: 0.4, sheenColor: 0xa89a78, sheenRoughness: 0.7,
+      }),
+      // Métaux précieux
+      gold: new THREE.MeshStandardMaterial({
+        color: 0xd4af37, roughness: 0.25, metalness: 1.0,
+        emissive: 0x2a1e00, emissiveIntensity: 0.25,
+      }),
+      goldDark: new THREE.MeshStandardMaterial({
+        color: 0x9a7a2a, roughness: 0.4, metalness: 0.95,
+      }),
+      steel: new THREE.MeshStandardMaterial({
+        color: 0xb8bcc8, roughness: 0.2, metalness: 0.95,
+      }),
+      // CUIR — différents tons
+      leather: new THREE.MeshStandardMaterial({ color: 0x4a3020, roughness: 0.75, metalness: 0.05 }),
+      leatherDark: new THREE.MeshStandardMaterial({ color: 0x2e1e12, roughness: 0.8 }),
+      leatherLight: new THREE.MeshStandardMaterial({ color: 0x6a4a30, roughness: 0.7 }),
+      // Bois de l'arc
+      wood: new THREE.MeshStandardMaterial({ color: 0x3a2818, roughness: 0.6, metalness: 0.0 }),
+      // Plumes des flèches
+      feather: new THREE.MeshPhysicalMaterial({
+        color: 0xe8e0d0, roughness: 0.9, sheen: 0.8, sheenColor: 0xffffff,
+        sheenRoughness: 0.6, side: THREE.DoubleSide,
+      }),
+      arrowShaft: new THREE.MeshStandardMaterial({ color: 0x7a5a3a, roughness: 0.8 }),
     };
 
-    // ===== Character Group =====
+    // ============================================================
+    // HELPERS DE CONSTRUCTION
+    // ============================================================
     const character = new THREE.Group();
     scene.add(character);
 
-    function mesh(geo, mat, parent = character) {
+    function mesh(geo, mat, parent = character, shadow = true) {
       const m = new THREE.Mesh(geo, mat);
-      m.castShadow = true;
-      m.receiveShadow = true;
+      m.castShadow = shadow;
+      m.receiveShadow = shadow;
       parent.add(m);
       return m;
     }
 
-    // ---- LEGS / BOOTS ----
-    const legGeo = new THREE.CylinderGeometry(0.13, 0.11, 0.7, 8);
-    const bootGeo = new THREE.CylinderGeometry(0.15, 0.17, 0.35, 8);
-    const footGeo = new THREE.BoxGeometry(0.18, 0.1, 0.32);
+    // Broderie dorée : petits points le long d'une courbe
+    function goldEmbroidery(parent, points, count, size = 0.012) {
+      const curve = new THREE.CatmullRomCurve3(points);
+      for (let i = 0; i < count; i++) {
+        const t = i / (count - 1);
+        const p = curve.getPoint(t);
+        const dot = mesh(new THREE.SphereGeometry(size, 6, 6), M.gold, parent, false);
+        dot.position.copy(p);
+      }
+    }
 
-    [-0.18, 0.18].forEach(x => {
-      const leg = mesh(legGeo, M.leatherDark);
-      leg.position.set(x, 0.55, 0);
-      const boot = mesh(bootGeo, M.leather);
-      boot.position.set(x, 0.22, 0);
-      const foot = mesh(footGeo, M.leatherDark);
-      foot.position.set(x, 0.05, 0.08);
-      // Boot strap
-      const strap = mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.04, 8), M.gold);
-      strap.position.set(x, 0.3, 0);
+    // ============================================================
+    // JAMBES & BOTTES
+    // ============================================================
+    [-0.17, 0.17].forEach((x) => {
+      const g = new THREE.Group();
+      g.position.set(x, 0, 0);
+      character.add(g);
+
+      // Pantalon sombre
+      const pant = mesh(new THREE.CylinderGeometry(0.115, 0.1, 0.55, 12), M.leatherDark, g);
+      pant.position.y = 0.62;
+
+      // Botte principale
+      const boot = mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.38, 12), M.leather, g);
+      boot.position.y = 0.24;
+
+      // Revers de botte
+      const cuff = mesh(new THREE.CylinderGeometry(0.155, 0.14, 0.1, 12), M.leatherLight, g);
+      cuff.position.y = 0.42;
+
+      // Pied
+      const foot = mesh(new THREE.BoxGeometry(0.16, 0.09, 0.3), M.leatherDark, g);
+      foot.position.set(0, 0.045, 0.09);
+      // Arrondi avant du pied
+      const toe = mesh(new THREE.SphereGeometry(0.08, 10, 8), M.leatherDark, g);
+      toe.position.set(0, 0.045, 0.22);
+      toe.scale.set(1, 0.6, 1);
+
+      // Boucles de botte
+      [0.15, 0.3].forEach(y => {
+        const strap = mesh(new THREE.CylinderGeometry(0.145, 0.145, 0.035, 12), M.leatherDark, g);
+        strap.position.y = y;
+        const buckle = mesh(new THREE.BoxGeometry(0.05, 0.04, 0.02), M.gold, g);
+        buckle.position.set(0, y, 0.14);
+      });
     });
 
-    // ---- TORSO ----
-    const torsoGeo = new THREE.CylinderGeometry(0.22, 0.28, 0.7, 10);
-    const torso = mesh(torsoGeo, M.hoodGreen);
-    torso.position.set(0, 1.25, 0);
+    // ============================================================
+    // TORSE — layered armor & ceintures
+    // ============================================================
+    const torso = mesh(new THREE.CylinderGeometry(0.2, 0.26, 0.65, 16), M.hoodGreen);
+    torso.position.y = 1.22;
 
-    // Belt
-    const belt = mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.08, 10), M.leather);
-    belt.position.set(0, 1.0, 0);
-    const buckle = mesh(new THREE.BoxGeometry(0.1, 0.08, 0.04), M.gold);
-    buckle.position.set(0, 1.0, 0.28);
+    // Plastron de cuir
+    const plastron = mesh(new THREE.CylinderGeometry(0.21, 0.24, 0.3, 16, 1, true, -0.9, 1.8), M.leather);
+    plastron.position.y = 1.28;
 
-    // Chest strap (bandolier)
-    const strapGeo = new THREE.BoxGeometry(0.06, 0.75, 0.02);
-    const chestStrap = mesh(strapGeo, M.leather);
-    chestStrap.position.set(0.05, 1.35, 0.24);
-    chestStrap.rotation.z = -0.4;
+    // Ceintures multiples
+    const beltData = [
+      { y: 0.98, r: 0.27, h: 0.06, mat: M.leatherDark },
+      { y: 1.06, r: 0.26, h: 0.05, mat: M.leather },
+      { y: 1.14, r: 0.25, h: 0.04, mat: M.leatherDark },
+    ];
+    beltData.forEach((b) => {
+      const belt = mesh(new THREE.CylinderGeometry(b.r, b.r, b.h, 16), b.mat);
+      belt.position.y = b.y;
+      // Boucle centrale dorée
+      const buckle = mesh(new THREE.BoxGeometry(0.07, b.h + 0.02, 0.03), M.gold);
+      buckle.position.set(0, b.y, b.r - 0.01);
+      const buckleInner = mesh(new THREE.BoxGeometry(0.04, b.h, 0.035), M.leatherDark);
+      buckleInner.position.set(0, b.y, b.r);
+    });
 
-    // Medallions
-    [-0.12, 0.12].forEach((x, i) => {
-      const med = mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.015, 12), M.gold);
-      med.position.set(x, 1.15 - i * 0.08, 0.27);
+    // Bandolière diagonale
+    const bandolier = mesh(new THREE.BoxGeometry(0.055, 0.8, 0.02), M.leather);
+    bandolier.position.set(0.04, 1.32, 0.22);
+    bandolier.rotation.z = -0.42;
+    // Boucles de la bandolière
+    for (let i = 0; i < 3; i++) {
+      const loop = mesh(new THREE.TorusGeometry(0.035, 0.008, 6, 12), M.goldDark);
+      loop.position.set(0.04 + (i - 1) * 0.09, 1.32 + (i - 1) * 0.18, 0.235);
+      loop.rotation.z = -0.42;
+    }
+
+    // Médaillons dorés suspendus
+    const medallionData = [
+      { x: -0.14, y: 1.02, r: 0.045 },
+      { x:  0.14, y: 1.08, r: 0.05 },
+      { x:  0.02, y: 0.92, r: 0.035 },
+      { x: -0.08, y: 0.88, r: 0.03 },
+    ];
+    medallionData.forEach(m => {
+      const chain = mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.08, 4), M.goldDark);
+      chain.position.set(m.x, m.y + 0.06, 0.24);
+      const med = mesh(new THREE.CylinderGeometry(m.r, m.r, 0.012, 16), M.gold);
+      med.position.set(m.x, m.y, 0.25);
       med.rotation.x = Math.PI / 2;
+      const medInner = mesh(new THREE.CylinderGeometry(m.r * 0.6, m.r * 0.6, 0.014, 16), M.goldDark);
+      medInner.position.set(m.x, m.y, 0.252);
+      medInner.rotation.x = Math.PI / 2;
     });
 
-    // ---- CAPE ----
-    const capeGeo = new THREE.CylinderGeometry(0.35, 0.55, 1.3, 12, 1, true, 0, Math.PI * 1.4);
-    const cape = mesh(capeGeo, M.capeGreen);
-    cape.position.set(0, 1.1, -0.05);
-    cape.rotation.y = Math.PI * 0.3;
+    // Pochettes de ceinture
+    [-0.2, 0.22].forEach((x) => {
+      const pouch = mesh(new THREE.BoxGeometry(0.09, 0.11, 0.05), M.leather);
+      pouch.position.set(x, 0.95, 0.2);
+      pouch.rotation.y = x > 0 ? -0.3 : 0.3;
+      const flap = mesh(new THREE.BoxGeometry(0.095, 0.04, 0.055), M.leatherDark);
+      flap.position.set(x, 1.0, 0.2);
+      flap.rotation.y = x > 0 ? -0.3 : 0.3;
+      const stud = mesh(new THREE.SphereGeometry(0.012, 6, 6), M.gold);
+      stud.position.set(x, 0.98, 0.23);
+    });
 
-    // Cape gold trim
-    const trimGeo = new THREE.TorusGeometry(0.5, 0.015, 6, 24, Math.PI * 1.4);
-    const trim = mesh(trimGeo, M.gold);
-    trim.position.set(0, 0.48, -0.05);
-    trim.rotation.x = Math.PI / 2;
-    trim.rotation.z = Math.PI * 0.3;
+    // ============================================================
+    // CAPE — segments animables
+    // ============================================================
+    const capeGroup = new THREE.Group();
+    capeGroup.position.set(0, 1.45, -0.12);
+    character.add(capeGroup);
 
-    // ---- ARMS ----
-    const armGeo = new THREE.CylinderGeometry(0.07, 0.06, 0.55, 8);
-    const handGeo = new THREE.SphereGeometry(0.07, 8, 8);
+    const capeSegments = [];
+    const CAPE_SEGS = 5;
+    for (let i = 0; i < CAPE_SEGS; i++) {
+      const segGroup = new THREE.Group();
+      segGroup.position.y = -i * 0.28;
+      capeGroup.add(segGroup);
+      capeSegments.push(segGroup);
 
+      const topR = 0.32 + i * 0.09;
+      const botR = 0.32 + (i + 1) * 0.09;
+      // Cape externe (verte)
+      const segGeo = new THREE.CylinderGeometry(topR, botR, 0.3, 20, 1, true, Math.PI * 0.15, Math.PI * 1.7);
+      const seg = mesh(segGeo, M.capeGreen, segGroup);
+      seg.position.y = -0.14;
+      // Doublure (beige) légèrement intérieure
+      const liningGeo = new THREE.CylinderGeometry(topR * 0.97, botR * 0.97, 0.29, 20, 1, true, Math.PI * 0.15, Math.PI * 1.7);
+      const lining = mesh(liningGeo, M.capeLining, segGroup);
+      lining.position.y = -0.14;
+
+      // Broderie dorée sur le bas de chaque segment
+      if (i === CAPE_SEGS - 1 || i === 1) {
+        const pts = [];
+        for (let a = 0; a <= 12; a++) {
+          const ang = Math.PI * 0.15 + (a / 12) * Math.PI * 1.7;
+          pts.push(new THREE.Vector3(Math.cos(ang) * botR, -0.28, Math.sin(ang) * botR));
+        }
+        goldEmbroidery(segGroup, pts, 24, 0.01);
+      }
+    }
+
+    // ============================================================
+    // BRAS & BRASSARDS
+    // ============================================================
     [-1, 1].forEach(side => {
-      const arm = mesh(armGeo, M.hoodGreen);
-      arm.position.set(side * 0.32, 1.3, 0);
-      arm.rotation.z = side * 0.15;
-      const hand = mesh(handGeo, M.furWhite);
-      hand.position.set(side * 0.38, 1.0, 0.05);
-      // Bracers
-      const bracer = mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.15, 8), M.leather);
-      bracer.position.set(side * 0.36, 1.12, 0.02);
+      const g = new THREE.Group();
+      g.position.set(side * 0.3, 1.42, 0);
+      g.rotation.z = side * 0.12;
+      character.add(g);
+
+      // Manche verte
+      const sleeve = mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.32, 10), M.hoodGreen, g);
+      sleeve.position.y = -0.14;
+      // Brassard en cuir
+      const bracer = mesh(new THREE.CylinderGeometry(0.06, 0.055, 0.2, 10), M.leather, g);
+      bracer.position.y = -0.38;
+      // Boucles du brassard
+      [-0.32, -0.44].forEach(y => {
+        const strap = mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.025, 10), M.leatherDark, g);
+        strap.position.y = y;
+      });
+      // Gantelet / main
+      const hand = mesh(new THREE.SphereGeometry(0.06, 10, 10), M.furWhite, g);
+      hand.position.y = -0.53;
+      hand.scale.set(1, 1.2, 0.8);
+      // Doigts suggérés
+      for (let f = 0; f < 3; f++) {
+        const finger = mesh(new THREE.CapsuleGeometry(0.015, 0.04, 3, 6), M.furWhite, g);
+        finger.position.set((f - 1) * 0.025, -0.58, 0.02);
+      }
     });
 
-    // ---- HEAD ----
+    // ============================================================
+    // TÊTE
+    // ============================================================
     const headGroup = new THREE.Group();
-    headGroup.position.set(0, 1.85, 0);
+    headGroup.position.set(0, 1.82, 0.02);
     character.add(headGroup);
 
-    const headGeo = new THREE.SphereGeometry(0.22, 16, 16);
-    const head = mesh(headGeo, M.furWhite, headGroup);
-    head.scale.set(1, 0.9, 0.95);
+    // Crâne
+    const skull = mesh(new THREE.SphereGeometry(0.2, 24, 24), M.furWhite, headGroup);
+    skull.scale.set(1, 0.92, 0.95);
+    // Joues
+    [-1, 1].forEach(s => {
+      const cheek = mesh(new THREE.SphereGeometry(0.09, 16, 16), M.furWhite, headGroup);
+      cheek.position.set(s * 0.1, -0.06, 0.1);
+      cheek.scale.set(1, 0.8, 0.9);
+    });
+    // Museau
+    const muzzle = mesh(new THREE.SphereGeometry(0.085, 16, 16), M.furWhite, headGroup);
+    muzzle.position.set(0, -0.07, 0.16);
+    muzzle.scale.set(1.1, 0.75, 0.9);
+    // Nez
+    const nose = mesh(new THREE.SphereGeometry(0.022, 10, 10), M.nosePink, headGroup);
+    nose.position.set(0, -0.04, 0.245);
+    nose.scale.set(1.2, 0.8, 0.8);
+    // Bouche
+    const mouth = mesh(new THREE.TorusGeometry(0.02, 0.004, 6, 12, Math.PI), M.nosePink, headGroup);
+    mouth.position.set(0, -0.09, 0.24);
+    mouth.rotation.x = Math.PI;
 
-    // Muzzle
-    const muzzle = mesh(new THREE.SphereGeometry(0.1, 12, 12), M.furWhite, headGroup);
-    muzzle.position.set(0, -0.05, 0.18);
-    muzzle.scale.set(1, 0.7, 0.8);
-
-    // Nose
-    const nose = mesh(new THREE.SphereGeometry(0.025, 8, 8), M.nose, headGroup);
-    nose.position.set(0, -0.02, 0.27);
-
-    // Eyes
-    [-0.09, 0.09].forEach(x => {
-      const eye = mesh(new THREE.SphereGeometry(0.035, 10, 10), M.eye, headGroup);
-      eye.position.set(x, 0.05, 0.18);
-      const shine = mesh(new THREE.SphereGeometry(0.01, 6, 6), M.eyeShine, headGroup);
-      shine.position.set(x + 0.01, 0.06, 0.21);
+    // Yeux ambrés
+    [-1, 1].forEach(s => {
+      const socket = mesh(new THREE.SphereGeometry(0.045, 14, 14), M.furWhite, headGroup);
+      socket.position.set(s * 0.085, 0.03, 0.14);
+      const iris = mesh(new THREE.SphereGeometry(0.032, 14, 14), M.eyeAmber, headGroup);
+      iris.position.set(s * 0.085, 0.03, 0.165);
+      const pupil = mesh(new THREE.SphereGeometry(0.016, 10, 10), M.eyeBlack, headGroup);
+      pupil.position.set(s * 0.085, 0.03, 0.185);
+      pupil.scale.set(0.6, 1.4, 0.5);
+      const shine = mesh(new THREE.SphereGeometry(0.008, 6, 6), M.eyeShine, headGroup, false);
+      shine.position.set(s * 0.085 + 0.01, 0.045, 0.195);
+      // Paupière supérieure
+      const lid = mesh(new THREE.SphereGeometry(0.048, 14, 14, 0, Math.PI * 2, 0, Math.PI * 0.4), M.furWhite, headGroup);
+      lid.position.set(s * 0.085, 0.045, 0.14);
+      lid.rotation.x = -0.3;
     });
 
-    // Whiskers
-    const whiskerMat = new THREE.LineBasicMaterial({ color: 0xcccccc });
-    [-1, 1].forEach(side => {
-      for (let i = 0; i < 3; i++) {
-        const points = [
-          new THREE.Vector3(side * 0.05, -0.03 + i * 0.02, 0.25),
-          new THREE.Vector3(side * 0.25, -0.05 + i * 0.04, 0.3),
+    // Moustaches
+    const whiskerMat = new THREE.LineBasicMaterial({ color: 0xd8d0c0, transparent: true, opacity: 0.7 });
+    [-1, 1].forEach(s => {
+      for (let i = 0; i < 4; i++) {
+        const pts = [
+          new THREE.Vector3(s * 0.04, -0.06 + i * 0.015, 0.23),
+          new THREE.Vector3(s * 0.16, -0.08 + i * 0.025, 0.3),
+          new THREE.Vector3(s * 0.28, -0.1 + i * 0.04, 0.32),
         ];
-        const geo = new THREE.BufferGeometry().setFromPoints(points);
+        const geo = new THREE.BufferGeometry().setFromPoints(pts);
         headGroup.add(new THREE.Line(geo, whiskerMat));
       }
     });
 
-    // ---- HOOD ----
-    const hoodGeo = new THREE.SphereGeometry(0.28, 16, 16, 0, Math.PI * 2, 0, Math.PI * 0.6);
-    const hood = mesh(hoodGeo, M.hoodGreen, headGroup);
-    hood.position.set(0, 0.05, -0.05);
-    hood.scale.set(1.1, 1, 1.1);
+    // ============================================================
+    // OREILLES (animables)
+    // ============================================================
+    const earGroups = [];
+    [-1, 1].forEach((s, i) => {
+      const g = new THREE.Group();
+      g.position.set(s * 0.09, 0.17, -0.03);
+      g.rotation.z = s * 0.18;
+      g.rotation.x = -0.12 + i * 0.08;
+      headGroup.add(g);
+      earGroups.push(g);
 
-    // Hood point (back)
-    const hoodPoint = mesh(new THREE.ConeGeometry(0.12, 0.25, 8), M.hoodGreen, headGroup);
-    hoodPoint.position.set(0, 0.15, -0.22);
-    hoodPoint.rotation.x = -0.5;
-
-    // Hood gold trim
-    const hoodTrim = mesh(new THREE.TorusGeometry(0.24, 0.012, 6, 24, Math.PI), M.gold, headGroup);
-    hoodTrim.position.set(0, 0.02, 0.15);
-    hoodTrim.rotation.x = Math.PI / 2;
-
-    // ---- EARS ----
-    const earGeo = new THREE.CapsuleGeometry(0.05, 0.35, 4, 8);
-    const earInnerGeo = new THREE.CapsuleGeometry(0.03, 0.3, 4, 8);
-
-    [-1, 1].forEach((side, i) => {
-      const earGroup = new THREE.Group();
-      earGroup.position.set(side * 0.1, 0.22, -0.02);
-      earGroup.rotation.z = side * 0.15;
-      earGroup.rotation.x = -0.1 + i * 0.05;
-      headGroup.add(earGroup);
-
-      const ear = mesh(earGeo, M.furWhite, earGroup);
-      ear.position.y = 0.2;
-
-      const inner = mesh(earInnerGeo, M.furPink, earGroup);
-      inner.position.set(0, 0.2, 0.02);
+      // Oreille externe — capsule effilée
+      const earOuter = mesh(new THREE.CapsuleGeometry(0.045, 0.34, 6, 12), M.furWhite, g);
+      earOuter.position.y = 0.2;
+      earOuter.scale.set(1, 1, 0.55);
+      // Intérieur rose
+      const earInner = mesh(new THREE.CapsuleGeometry(0.028, 0.3, 6, 12), M.furPink, g);
+      earInner.position.set(0, 0.2, 0.022);
+      earInner.scale.set(1, 1, 0.4);
+      // Pointe de l'oreille
+      const earTip = mesh(new THREE.ConeGeometry(0.03, 0.08, 8), M.furWhite, g);
+      earTip.position.y = 0.42;
+      earTip.scale.set(1, 1, 0.55);
+      // Anneau doré à la base (comme sur le concept)
+      const ring = mesh(new THREE.TorusGeometry(0.048, 0.006, 6, 16), M.gold, g);
+      ring.position.y = 0.06;
+      ring.rotation.x = Math.PI / 2;
     });
 
-    // ---- TAIL ----
-    const tail = mesh(new THREE.SphereGeometry(0.12, 12, 12), M.tail);
-    tail.position.set(0, 0.85, -0.3);
+    // ============================================================
+    // CAPUCHON
+    // ============================================================
+    const hoodGroup = new THREE.Group();
+    hoodGroup.position.set(0, 0.04, -0.06);
+    headGroup.add(hoodGroup);
 
-    // ---- QUIVER ----
+    // Dôme du capuchon (ouvert devant)
+    const hoodDome = mesh(
+      new THREE.SphereGeometry(0.27, 24, 24, 0, Math.PI * 2, 0, Math.PI * 0.62),
+      M.hoodGreen, hoodGroup
+    );
+    hoodDome.scale.set(1.12, 1.05, 1.15);
+    // Bord avant du capuchon
+    const hoodRim = mesh(new THREE.TorusGeometry(0.24, 0.02, 8, 32, Math.PI * 1.3), M.hoodGreen, hoodGroup);
+    hoodRim.position.set(0, -0.02, 0.1);
+    hoodRim.rotation.x = Math.PI / 2 + 0.35;
+    hoodRim.rotation.z = Math.PI * 0.35;
+    // Broderie dorée sur le bord
+    {
+      const pts = [];
+      for (let a = 0; a <= 16; a++) {
+        const ang = Math.PI * 0.35 + (a / 16) * Math.PI * 1.3;
+        pts.push(new THREE.Vector3(Math.cos(ang) * 0.245, -0.02 + Math.sin(ang) * 0.06, 0.1 + Math.sin(ang) * 0.2));
+      }
+      goldEmbroidery(hoodGroup, pts, 30, 0.008);
+    }
+    // Pointe arrière du capuchon
+    const hoodTip = mesh(new THREE.ConeGeometry(0.1, 0.3, 10), M.hoodGreen, hoodGroup);
+    hoodTip.position.set(0, 0.14, -0.24);
+    hoodTip.rotation.x = -0.65;
+    // Nœud de capuchon sous le menton
+    const hoodKnot = mesh(new THREE.SphereGeometry(0.05, 10, 10), M.hoodGreen, hoodGroup);
+    hoodKnot.position.set(0, -0.22, 0.14);
+    hoodKnot.scale.set(1.4, 0.8, 0.8);
+
+    // ============================================================
+    // QUEUE DUVETEUSE
+    // ============================================================
+    const tailGroup = new THREE.Group();
+    tailGroup.position.set(0, 0.55, -0.32);
+    character.add(tailGroup);
+    // Gros duvet : plusieurs sphères entrelacées
+    const fluffData = [
+      { p: [0, 0, 0], r: 0.11 },
+      { p: [0.06, 0.04, -0.02], r: 0.08 },
+      { p: [-0.06, 0.03, -0.01], r: 0.08 },
+      { p: [0.02, -0.05, 0.03], r: 0.07 },
+      { p: [-0.03, 0.07, 0.02], r: 0.06 },
+      { p: [0.04, -0.02, -0.06], r: 0.07 },
+      { p: [-0.05, -0.04, -0.04], r: 0.06 },
+    ];
+    fluffData.forEach(f => {
+      const puff = mesh(new THREE.SphereGeometry(f.r, 12, 12), M.tailFluff, tailGroup);
+      puff.position.set(...f.p);
+    });
+
+    // ============================================================
+    // CARQUOIS & FLÈCHES
+    // ============================================================
     const quiverGroup = new THREE.Group();
-    quiverGroup.position.set(-0.25, 1.4, -0.2);
-    quiverGroup.rotation.z = 0.3;
-    quiverGroup.rotation.x = -0.2;
+    quiverGroup.position.set(-0.22, 1.42, -0.18);
+    quiverGroup.rotation.z = 0.35;
+    quiverGroup.rotation.x = -0.25;
     character.add(quiverGroup);
 
-    const quiverBody = mesh(new THREE.CylinderGeometry(0.08, 0.06, 0.5, 10), M.leather, quiverGroup);
-    const quiverRim = mesh(new THREE.TorusGeometry(0.08, 0.015, 6, 16), M.gold, quiverGroup);
-    quiverRim.position.y = 0.25;
-    quiverRim.rotation.x = Math.PI / 2;
+    const quiverBody = mesh(new THREE.CylinderGeometry(0.07, 0.055, 0.45, 14), M.leather, quiverGroup);
+    // Liserés dorés du carquois
+    [0.2, -0.2].forEach(y => {
+      const rim = mesh(new THREE.TorusGeometry(0.07, 0.01, 6, 20), M.gold, quiverGroup);
+      rim.position.y = y;
+      rim.rotation.x = Math.PI / 2;
+    });
+    // Sangle du carquois
+    const qStrap = mesh(new THREE.TorusGeometry(0.09, 0.012, 6, 20), M.leatherDark, quiverGroup);
+    qStrap.position.y = 0.05;
+    qStrap.rotation.x = Math.PI / 2;
 
-    // Arrows
-    for (let i = 0; i < 4; i++) {
-      const angle = (i / 4) * Math.PI * 2;
-      const ax = Math.cos(angle) * 0.04;
-      const az = Math.sin(angle) * 0.04;
-      const shaft = mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.55, 6), M.arrowShaft, quiverGroup);
-      shaft.position.set(ax, 0.35, az);
-      const fletch = mesh(new THREE.ConeGeometry(0.03, 0.1, 4), M.feather, quiverGroup);
-      fletch.position.set(ax, 0.6, az);
+    // Flèches détaillées
+    for (let i = 0; i < 5; i++) {
+      const angle = (i / 5) * Math.PI * 2;
+      const ax = Math.cos(angle) * 0.035;
+      const az = Math.sin(angle) * 0.035;
+      const tiltX = Math.cos(angle) * 0.08;
+      const tiltZ = Math.sin(angle) * 0.08;
+      // Tige
+      const shaft = mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.5, 6), M.arrowShaft, quiverGroup);
+      shaft.position.set(ax, 0.32, az);
+      shaft.rotation.x = tiltZ;
+      shaft.rotation.z = -tiltX;
+      // Plume — 3 vanes
+      for (let v = 0; v < 3; v++) {
+        const vane = mesh(new THREE.ConeGeometry(0.022, 0.09, 4), M.feather, quiverGroup);
+        const va = (v / 3) * Math.PI * 2;
+        vane.position.set(ax + Math.cos(va) * 0.015, 0.55, az + Math.sin(va) * 0.015);
+        vane.rotation.y = va;
+        vane.rotation.x = tiltZ;
+        vane.rotation.z = -tiltX;
+        vane.scale.set(1, 1, 0.3);
+      }
+      // Nœud de plume
+      const nock = mesh(new THREE.SphereGeometry(0.01, 6, 6), M.leatherDark, quiverGroup);
+      nock.position.set(ax, 0.58, az);
     }
 
-    // ---- SWORD ----
+    // ============================================================
+    // ÉPÉE & FOURREAU
+    // ============================================================
     const swordGroup = new THREE.Group();
-    swordGroup.position.set(0.3, 0.9, 0.1);
-    swordGroup.rotation.z = -0.3;
-    swordGroup.rotation.x = 0.2;
+    swordGroup.position.set(0.28, 0.85, 0.08);
+    swordGroup.rotation.z = -0.35;
+    swordGroup.rotation.x = 0.15;
     character.add(swordGroup);
 
-    const scabbard = mesh(new THREE.CylinderGeometry(0.03, 0.025, 0.6, 8), M.leatherDark, swordGroup);
-    scabbard.position.y = -0.15;
-    const guard = mesh(new THREE.BoxGeometry(0.12, 0.03, 0.04), M.gold, swordGroup);
-    guard.position.y = 0.18;
-    const grip = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.12, 8), M.leather, swordGroup);
-    grip.position.y = 0.26;
-    const pommel = mesh(new THREE.SphereGeometry(0.03, 8, 8), M.gold, swordGroup);
-    pommel.position.y = 0.34;
-    // Cross detail on scabbard
-    const crossV = mesh(new THREE.BoxGeometry(0.015, 0.1, 0.01), M.gold, swordGroup);
-    crossV.position.set(0, -0.1, 0.03);
-    const crossH = mesh(new THREE.BoxGeometry(0.06, 0.015, 0.01), M.gold, swordGroup);
-    crossH.position.set(0, -0.08, 0.03);
+    // Fourreau
+    const scabbard = mesh(new THREE.CylinderGeometry(0.028, 0.022, 0.55, 10), M.leatherDark, swordGroup);
+    scabbard.position.y = -0.18;
+    // Liseré doré du fourreau
+    const scabRim = mesh(new THREE.TorusGeometry(0.028, 0.006, 6, 16), M.gold, swordGroup);
+    scabRim.position.y = 0.08;
+    scabRim.rotation.x = Math.PI / 2;
+    // Croix dorée sur le fourreau
+    const crossV = mesh(new THREE.BoxGeometry(0.012, 0.09, 0.008), M.gold, swordGroup);
+    crossV.position.set(0, -0.12, 0.026);
+    const crossH = mesh(new THREE.BoxGeometry(0.05, 0.012, 0.008), M.gold, swordGroup);
+    crossH.position.set(0, -0.1, 0.026);
+    // Garde ornée
+    const guard = mesh(new THREE.BoxGeometry(0.11, 0.025, 0.035), M.gold, swordGroup);
+    guard.position.y = 0.12;
+    [-1, 1].forEach(s => {
+      const guardTip = mesh(new THREE.SphereGeometry(0.018, 8, 8), M.gold, swordGroup);
+      guardTip.position.set(s * 0.055, 0.12, 0);
+    });
+    // Poignée en cuir
+    const grip = mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.11, 8), M.leather, swordGroup);
+    grip.position.y = 0.19;
+    // Anneaux de poignée
+    [0.15, 0.23].forEach(y => {
+      const gripRing = mesh(new THREE.TorusGeometry(0.019, 0.004, 6, 12), M.goldDark, swordGroup);
+      gripRing.position.y = y;
+      gripRing.rotation.x = Math.PI / 2;
+    });
+    // Pommeau
+    const pommel = mesh(new THREE.SphereGeometry(0.026, 10, 10), M.gold, swordGroup);
+    pommel.position.y = 0.26;
 
-    // ---- BOW (on back, below quiver) ----
+    // ============================================================
+    // ARC (sur le dos)
+    // ============================================================
     const bowGroup = new THREE.Group();
-    bowGroup.position.set(0.2, 1.2, -0.25);
-    bowGroup.rotation.z = -0.5;
+    bowGroup.position.set(0.18, 1.15, -0.22);
+    bowGroup.rotation.z = -0.55;
+    bowGroup.rotation.y = 0.3;
     character.add(bowGroup);
 
     const bowCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, -0.4, 0),
-      new THREE.Vector3(0.08, -0.2, 0),
-      new THREE.Vector3(0.1, 0, 0),
-      new THREE.Vector3(0.08, 0.2, 0),
-      new THREE.Vector3(0, 0.4, 0),
+      new THREE.Vector3(0, -0.38, 0),
+      new THREE.Vector3(0.07, -0.2, 0.01),
+      new THREE.Vector3(0.09, 0, 0.015),
+      new THREE.Vector3(0.07, 0.2, 0.01),
+      new THREE.Vector3(0, 0.38, 0),
     ]);
-    const bowTube = new THREE.TubeGeometry(bowCurve, 20, 0.015, 6, false);
-    mesh(bowTube, M.leatherDark, bowGroup);
-    // Bow string
+    const bowTube = new THREE.TubeGeometry(bowCurve, 24, 0.012, 8, false);
+    mesh(bowTube, M.wood, bowGroup);
+    // Poignée de l'arc
+    const bowGrip = mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.1, 8), M.leather, bowGroup);
+    bowGrip.position.set(0.09, 0, 0.015);
+    // Corde
     const stringGeo = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(0, -0.4, 0),
-      new THREE.Vector3(0, 0.4, 0),
+      new THREE.Vector3(0, -0.38, 0),
+      new THREE.Vector3(0, 0, -0.02),
+      new THREE.Vector3(0, 0.38, 0),
     ]);
-    bowGroup.add(new THREE.Line(stringGeo, new THREE.LineBasicMaterial({ color: 0xcccccc })));
+    bowGroup.add(new THREE.Line(stringGeo, new THREE.LineBasicMaterial({ color: 0xc8c0b0 })));
 
-    // ===== Resize =====
+    // ============================================================
+    // PARTICULES — poussière flottante
+    // ============================================================
+    const particleCount = 150;
+    const particleGeo = new THREE.BufferGeometry();
+    const particlePos = new Float32Array(particleCount * 3);
+    const particleSpeed = new Float32Array(particleCount);
+    for (let i = 0; i < particleCount; i++) {
+      particlePos[i * 3]     = (Math.random() - 0.5) * 8;
+      particlePos[i * 3 + 1] = Math.random() * 4;
+      particlePos[i * 3 + 2] = (Math.random() - 0.5) * 8;
+      particleSpeed[i] = 0.02 + Math.random() * 0.05;
+    }
+    particleGeo.setAttribute('position', new THREE.BufferAttribute(particlePos, 3));
+    const particleMat = new THREE.PointsMaterial({
+      color: 0xd4af37, size: 0.015, transparent: true, opacity: 0.45,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    const particles = new THREE.Points(particleGeo, particleMat);
+    scene.add(particles);
+
+    // ============================================================
+    // POST-PROCESSING
+    // ============================================================
+    const composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+
+    const bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      0.35,  // strength
+      0.5,   // radius
+      0.85   // threshold
+    );
+    composer.addPass(bloomPass);
+
+    // Shader custom : vignette + grain + color grading
+    const CinematicShader = {
+      uniforms: {
+        tDiffuse: { value: null },
+        time: { value: 0 },
+        vignetteStrength: { value: 0.9 },
+        grainStrength: { value: 0.04 },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: `
+        uniform sampler2D tDiffuse;
+        uniform float time;
+        uniform float vignetteStrength;
+        uniform float grainStrength;
+        varying vec2 vUv;
+
+        float rand(vec2 co) {
+          return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453);
+        }
+
+        void main() {
+          vec4 color = texture2D(tDiffuse, vUv);
+
+          // Color grading — ombres vers le bleu, highlights chauds
+          float lum = dot(color.rgb, vec3(0.299, 0.587, 0.114));
+          vec3 shadowTint = vec3(0.85, 0.9, 1.1);
+          vec3 highlightTint = vec3(1.08, 1.02, 0.92);
+          vec3 tint = mix(shadowTint, highlightTint, lum);
+          color.rgb *= tint;
+
+          // Contraste S-curve léger
+          color.rgb = mix(color.rgb, color.rgb * color.rgb * (3.0 - 2.0 * color.rgb), 0.15);
+
+          // Vignette
+          float d = distance(vUv, vec2(0.5));
+          float vignette = smoothstep(0.85, 0.25, d * vignetteStrength);
+          color.rgb *= vignette;
+
+          // Grain filmique
+          float grain = rand(vUv + time) - 0.5;
+          color.rgb += grain * grainStrength;
+
+          gl_FragColor = color;
+        }`,
+    };
+    const cinematicPass = new ShaderPass(CinematicShader);
+    composer.addPass(cinematicPass);
+    composer.addPass(new OutputPass());
+
+    // ============================================================
+    // RESIZE
+    // ============================================================
     window.addEventListener('resize', () => {
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
+      composer.setSize(window.innerWidth, window.innerHeight);
     });
 
-    // ===== Keyboard =====
+    // ============================================================
+    // CLAVIER
+    // ============================================================
+    let earsPerked = false;
+    let capeSway = true;
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'g' || e.key === 'G') grid.visible = !grid.visible;
-      if (e.key === 'r' || e.key === 'R') {
-        camera.position.set(3, 2.5, 5);
-        controls.target.set(0, 1.2, 0);
+      const k = e.key.toLowerCase();
+      if (k === 'g') grid.visible = !grid.visible;
+      if (k === 'r') {
+        camera.position.set(2.8, 2.2, 4.5);
+        controls.target.set(0, 1.25, 0);
       }
+      if (k === 'e') earsPerked = !earsPerked;
+      if (k === 'c') capeSway = !capeSway;
     });
 
-    // ===== Animate =====
+    // ============================================================
+    // ANIMATION
+    // ============================================================
     document.getElementById('loading').style.opacity = '0';
-    setTimeout(() => document.getElementById('loading').remove(), 500);
+    setTimeout(() => document.getElementById('loading').remove(), 800);
 
     const clock = new THREE.Clock();
+    let fpsFrames = 0;
+    let fpsTime = 0;
+    const statsEl = document.getElementById('stats');
+
     function animate() {
       requestAnimationFrame(animate);
-      const t = clock.getElapsedTime();
-      // Subtle idle breathing
-      character.position.y = Math.sin(t * 2) * 0.01;
-      // Ear twitch
+      const dt = Math.min(clock.getDelta(), 0.033);
+      const t = clock.elapsedTime;
+
+      // Respiration
+      character.position.y = Math.sin(t * 1.6) * 0.008;
+      torso.scale.x = 1 + Math.sin(t * 1.6) * 0.008;
+      torso.scale.z = 1 + Math.sin(t * 1.6) * 0.008;
+
+      // Oreilles — twitch subtil + mode dressé
+      earGroups.forEach((g, i) => {
+        const side = i === 0 ? -1 : 1;
+        const twitch = Math.sin(t * 0.8 + i * 2) * 0.03;
+        const perk = earsPerked ? -0.25 : 0;
+        g.rotation.x = -0.12 + i * 0.08 + twitch + perk + Math.sin(t * 1.6) * 0.01;
+        g.rotation.z = side * (0.18 + (earsPerked ? -0.08 : 0) + Math.sin(t * 0.5 + i) * 0.015);
+      });
+
+      // Tête — léger balancement
+      headGroup.rotation.y = Math.sin(t * 0.4) * 0.06;
+      headGroup.rotation.x = Math.sin(t * 0.6) * 0.02;
+
+      // Cape — ondulation
+      if (capeSway) {
+        capeSegments.forEach((seg, i) => {
+          seg.rotation.x = Math.sin(t * 1.2 - i * 0.5) * 0.025 * (i + 1) * 0.5;
+          seg.rotation.z = Math.sin(t * 0.9 - i * 0.4) * 0.02 * (i + 1) * 0.5;
+        });
+      }
+
+      // Queue — petit bond
+      tailGroup.rotation.x = Math.sin(t * 2.2) * 0.05;
+
+      // Particules — dérive vers le haut
+      const positions = particles.geometry.attributes.position.array;
+      for (let i = 0; i < particleCount; i++) {
+        positions[i * 3 + 1] += particleSpeed[i] * dt;
+        positions[i * 3] += Math.sin(t + i) * 0.0005;
+        if (positions[i * 3 + 1] > 4) positions[i * 3 + 1] = 0;
+      }
+      particles.geometry.attributes.position.needsUpdate = true;
+
+      // Shader time
+      cinematicPass.uniforms.time.value = t;
+
       controls.update();
-      renderer.render(scene, camera);
+      composer.render();
+
+      // Stats FPS
+      fpsFrames++;
+      fpsTime += dt;
+      if (fpsTime >= 1) {
+        statsEl.textContent = `${Math.round(fpsFrames / fpsTime)} FPS`;
+        fpsFrames = 0;
+        fpsTime = 0;
+      }
     }
     animate();
   </script>
