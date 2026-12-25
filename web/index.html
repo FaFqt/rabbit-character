@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lapin Rogue — Character 3D</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { overflow: hidden; background: #1a1a2e; font-family: 'Segoe UI', system-ui, sans-serif; }
+    #canvas-container { width: 100vw; height: 100vh; }
+    #ui {
+      position: absolute; top: 20px; left: 20px; color: #e8e8e8;
+      background: rgba(0,0,0,0.6); padding: 16px 20px; border-radius: 12px;
+      backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,0.1);
+      max-width: 320px; pointer-events: none;
+    }
+    #ui h1 { font-size: 18px; margin-bottom: 6px; color: #d4af37; }
+    #ui p { font-size: 12px; opacity: 0.7; line-height: 1.5; }
+    #controls {
+      position: absolute; bottom: 20px; left: 20px; color: #e8e8e8;
+      background: rgba(0,0,0,0.6); padding: 12px 16px; border-radius: 10px;
+      backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,0.1);
+      font-size: 12px; pointer-events: none;
+    }
+    #controls span { color: #d4af37; }
+    #loading {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      background: #1a1a2e; color: #d4af37; font-size: 20px; z-index: 100;
+      transition: opacity 0.5s;
+    }
+  </style>
+</head>
+<body>
+  <div id="loading">Chargement du character...</div>
+  <div id="canvas-container"></div>
+  <div id="ui">
+    <h1>🐰 Lapin Rogue</h1>
+    <p>Character design 3D — version low-poly stylisée.<br>Inspiré du concept art fantasy/rogue.</p>
+  </div>
+  <div id="controls">
+    <span>Souris</span> : rotating &nbsp;·&nbsp; <span>Molette</span> : zoom<br>
+    <span>G</span> : toggle grille &nbsp;·&nbsp; <span>R</span> : reset vue
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // ===== Renderer =====
+    const container = document.getElementById('canvas-container');
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    container.appendChild(renderer.domElement);
+
+    // ===== Scene =====
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x1a1a2e);
+    scene.fog = new THREE.Fog(0x1a1a2e, 8, 25);
+
+    // ===== Camera =====
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(3, 2.5, 5);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 1.2, 0);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.05;
+    controls.minDistance = 2;
+    controls.maxDistance = 15;
+    controls.maxPolarAngle = Math.PI * 0.52;
+
+    // ===== Lights =====
+    const ambient = new THREE.AmbientLight(0x404060, 1.2);
+    scene.add(ambient);
+
+    const keyLight = new THREE.DirectionalLight(0xffe4b5, 2.5);
+    keyLight.position.set(5, 8, 5);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 0.5;
+    keyLight.shadow.camera.far = 30;
+    keyLight.shadow.camera.left = -5;
+    keyLight.shadow.camera.right = 5;
+    keyLight.shadow.camera.top = 5;
+    keyLight.shadow.camera.bottom = -5;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x88aaff, 1.5);
+    rimLight.position.set(-5, 4, -5);
+    scene.add(rimLight);
+
+    const fillLight = new THREE.DirectionalLight(0x88ff88, 0.4);
+    fillLight.position.set(0, 2, 5);
+    scene.add(fillLight);
+
+    // ===== Ground =====
+    const groundGeo = new THREE.CircleGeometry(8, 64);
+    const groundMat = new THREE.MeshStandardMaterial({ color: 0x2a2a3e, roughness: 0.9, metalness: 0.1 });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const grid = new THREE.GridHelper(16, 32, 0x444466, 0x2a2a3e);
+    grid.position.y = 0.01;
+    scene.add(grid);
+
+    // ===== Materials =====
+    const M = {
+      furWhite:  new THREE.MeshStandardMaterial({ color: 0xf5f0e8, roughness: 0.9 }),
+      furPink:   new THREE.MeshStandardMaterial({ color: 0xe8b4b8, roughness: 0.8 }),
+      eye:       new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.2, metalness: 0.3 }),
+      eyeShine:  new THREE.MeshBasicMaterial({ color: 0xffffff }),
+      nose:      new THREE.MeshStandardMaterial({ color: 0xd48a8a, roughness: 0.6 }),
+      hoodGreen: new THREE.MeshStandardMaterial({ color: 0x2d4a3e, roughness: 0.7, side: THREE.DoubleSide }),
+      capeGreen: new THREE.MeshStandardMaterial({ color: 0x1e3a2e, roughness: 0.8, side: THREE.DoubleSide }),
+      gold:      new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.3, metalness: 0.9 }),
+      leather:   new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.8 }),
+      leatherDark: new THREE.MeshStandardMaterial({ color: 0x3a2818, roughness: 0.85 }),
+      metal:     new THREE.MeshStandardMaterial({ color: 0x888888, roughness: 0.4, metalness: 0.8 }),
+      blade:     new THREE.MeshStandardMaterial({ color: 0xc0c0d0, roughness: 0.2, metalness: 0.95 }),
+      arrowShaft: new THREE.MeshStandardMaterial({ color: 0x8a6a4a, roughness: 0.8 }),
+      feather:   new THREE.MeshStandardMaterial({ color: 0xe8e0d0, roughness: 0.9, side: THREE.DoubleSide }),
+      tail:      new THREE.MeshStandardMaterial({ color: 0xfaf5ee, roughness: 1.0 }),
+    };
+
+    // ===== Character Group =====
+    const character = new THREE.Group();
+    scene.add(character);
+
+    function mesh(geo, mat, parent = character) {
+      const m = new THREE.Mesh(geo, mat);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      parent.add(m);
+      return m;
+    }
+
+    // ---- LEGS / BOOTS ----
+    const legGeo = new THREE.CylinderGeometry(0.13, 0.11, 0.7, 8);
+    const bootGeo = new THREE.CylinderGeometry(0.15, 0.17, 0.35, 8);
+    const footGeo = new THREE.BoxGeometry(0.18, 0.1, 0.32);
+
+    [-0.18, 0.18].forEach(x => {
+      const leg = mesh(legGeo, M.leatherDark);
+      leg.position.set(x, 0.55, 0);
+      const boot = mesh(bootGeo, M.leather);
+      boot.position.set(x, 0.22, 0);
+      const foot = mesh(footGeo, M.leatherDark);
+      foot.position.set(x, 0.05, 0.08);
+      // Boot strap
+      const strap = mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.04, 8), M.gold);
+      strap.position.set(x, 0.3, 0);
+    });
+
+    // ---- TORSO ----
+    const torsoGeo = new THREE.CylinderGeometry(0.22, 0.28, 0.7, 10);
+    const torso = mesh(torsoGeo, M.hoodGreen);
+    torso.position.set(0, 1.25, 0);
+
+    // Belt
+    const belt = mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.08, 10), M.leather);
+    belt.position.set(0, 1.0, 0);
+    const buckle = mesh(new THREE.BoxGeometry(0.1, 0.08, 0.04), M.gold);
+    buckle.position.set(0, 1.0, 0.28);
+
+    // Chest strap (bandolier)
+    const strapGeo = new THREE.BoxGeometry(0.06, 0.75, 0.02);
+    const chestStrap = mesh(strapGeo, M.leather);
+    chestStrap.position.set(0.05, 1.35, 0.24);
+    chestStrap.rotation.z = -0.4;
+
+    // Medallions
+    [-0.12, 0.12].forEach((x, i) => {
+      const med = mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.015, 12), M.gold);
+      med.position.set(x, 1.15 - i * 0.08, 0.27);
+      med.rotation.x = Math.PI / 2;
+    });
+
+    // ---- CAPE ----
+    const capeGeo = new THREE.CylinderGeometry(0.35, 0.55, 1.3, 12, 1, true, 0, Math.PI * 1.4);
+    const cape = mesh(capeGeo, M.capeGreen);
+    cape.position.set(0, 1.1, -0.05);
+    cape.rotation.y = Math.PI * 0.3;
+
+    // Cape gold trim
+    const trimGeo = new THREE.TorusGeometry(0.5, 0.015, 6, 24, Math.PI * 1.4);
+    const trim = mesh(trimGeo, M.gold);
+    trim.position.set(0, 0.48, -0.05);
+    trim.rotation.x = Math.PI / 2;
+    trim.rotation.z = Math.PI * 0.3;
+
+    // ---- ARMS ----
+    const armGeo = new THREE.CylinderGeometry(0.07, 0.06, 0.55, 8);
+    const handGeo = new THREE.SphereGeometry(0.07, 8, 8);
+
+    [-1, 1].forEach(side => {
+      const arm = mesh(armGeo, M.hoodGreen);
+      arm.position.set(side * 0.32, 1.3, 0);
+      arm.rotation.z = side * 0.15;
+      const hand = mesh(handGeo, M.furWhite);
+      hand.position.set(side * 0.38, 1.0, 0.05);
+      // Bracers
+      const bracer = mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.15, 8), M.leather);
+      bracer.position.set(side * 0.36, 1.12, 0.02);
+    });
+
+    // ---- HEAD ----
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 1.85, 0);
+    character.add(headGroup);
+
+    const headGeo = new THREE.SphereGeometry(0.22, 16, 16);
+    const head = mesh(headGeo, M.furWhite, headGroup);
+    head.scale.set(1, 0.9, 0.95);
+
+    // Muzzle
+    const muzzle = mesh(new THREE.SphereGeometry(0.1, 12, 12), M.furWhite, headGroup);
+    muzzle.position.set(0, -0.05, 0.18);
+    muzzle.scale.set(1, 0.7, 0.8);
+
+    // Nose
+    const nose = mesh(new THREE.SphereGeometry(0.025, 8, 8), M.nose, headGroup);
+    nose.position.set(0, -0.02, 0.27);
+
+    // Eyes
+    [-0.09, 0.09].forEach(x => {
+      const eye = mesh(new THREE.SphereGeometry(0.035, 10, 10), M.eye, headGroup);
+      eye.position.set(x, 0.05, 0.18);
+      const shine = mesh(new THREE.SphereGeometry(0.01, 6, 6), M.eyeShine, headGroup);
+      shine.position.set(x + 0.01, 0.06, 0.21);
+    });
+
+    // Whiskers
+    const whiskerMat = new THREE.LineBasicMaterial({ color: 0xcccccc });
+    [-1, 1].forEach(side => {
+      for (let i = 0; i < 3; i++) {
+        const points = [
+          new THREE.Vector3(side * 0.05, -0.03 + i * 0.02, 0.25),
+          new THREE.Vector3(side * 0.25, -0.05 + i * 0.04, 0.3),
+        ];
+        const geo = new THREE.BufferGeometry().setFromPoints(points);
+        headGroup.add(new THREE.Line(geo, whiskerMat));
+      }
+    });
+
+    // ---- HOOD ----
+    const hoodGeo = new THREE.SphereGeometry(0.28, 16, 16, 0, Math.PI * 2, 0, Math.PI * 0.6);
+    const hood = mesh(hoodGeo, M.hoodGreen, headGroup);
+    hood.position.set(0, 0.05, -0.05);
+    hood.scale.set(1.1, 1, 1.1);
+
+    // Hood point (back)
+    const hoodPoint = mesh(new THREE.ConeGeometry(0.12, 0.25, 8), M.hoodGreen, headGroup);
+    hoodPoint.position.set(0, 0.15, -0.22);
+    hoodPoint.rotation.x = -0.5;
+
+    // Hood gold trim
+    const hoodTrim = mesh(new THREE.TorusGeometry(0.24, 0.012, 6, 24, Math.PI), M.gold, headGroup);
+    hoodTrim.position.set(0, 0.02, 0.15);
+    hoodTrim.rotation.x = Math.PI / 2;
+
+    // ---- EARS ----
+    const earGeo = new THREE.CapsuleGeometry(0.05, 0.35, 4, 8);
+    const earInnerGeo = new THREE.CapsuleGeometry(0.03, 0.3, 4, 8);
+
+    [-1, 1].forEach((side, i) => {
+      const earGroup = new THREE.Group();
+      earGroup.position.set(side * 0.1, 0.22, -0.02);
+      earGroup.rotation.z = side * 0.15;
+      earGroup.rotation.x = -0.1 + i * 0.05;
+      headGroup.add(earGroup);
+
+      const ear = mesh(earGeo, M.furWhite, earGroup);
+      ear.position.y = 0.2;
+
+      const inner = mesh(earInnerGeo, M.furPink, earGroup);
+      inner.position.set(0, 0.2, 0.02);
+    });
+
+    // ---- TAIL ----
+    const tail = mesh(new THREE.SphereGeometry(0.12, 12, 12), M.tail);
+    tail.position.set(0, 0.85, -0.3);
+
+    // ---- QUIVER ----
+    const quiverGroup = new THREE.Group();
+    quiverGroup.position.set(-0.25, 1.4, -0.2);
+    quiverGroup.rotation.z = 0.3;
+    quiverGroup.rotation.x = -0.2;
+    character.add(quiverGroup);
+
+    const quiverBody = mesh(new THREE.CylinderGeometry(0.08, 0.06, 0.5, 10), M.leather, quiverGroup);
+    const quiverRim = mesh(new THREE.TorusGeometry(0.08, 0.015, 6, 16), M.gold, quiverGroup);
+    quiverRim.position.y = 0.25;
+    quiverRim.rotation.x = Math.PI / 2;
+
+    // Arrows
+    for (let i = 0; i < 4; i++) {
+      const angle = (i / 4) * Math.PI * 2;
+      const ax = Math.cos(angle) * 0.04;
+      const az = Math.sin(angle) * 0.04;
+      const shaft = mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.55, 6), M.arrowShaft, quiverGroup);
+      shaft.position.set(ax, 0.35, az);
+      const fletch = mesh(new THREE.ConeGeometry(0.03, 0.1, 4), M.feather, quiverGroup);
+      fletch.position.set(ax, 0.6, az);
+    }
+
+    // ---- SWORD ----
+    const swordGroup = new THREE.Group();
+    swordGroup.position.set(0.3, 0.9, 0.1);
+    swordGroup.rotation.z = -0.3;
+    swordGroup.rotation.x = 0.2;
+    character.add(swordGroup);
+
+    const scabbard = mesh(new THREE.CylinderGeometry(0.03, 0.025, 0.6, 8), M.leatherDark, swordGroup);
+    scabbard.position.y = -0.15;
+    const guard = mesh(new THREE.BoxGeometry(0.12, 0.03, 0.04), M.gold, swordGroup);
+    guard.position.y = 0.18;
+    const grip = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.12, 8), M.leather, swordGroup);
+    grip.position.y = 0.26;
+    const pommel = mesh(new THREE.SphereGeometry(0.03, 8, 8), M.gold, swordGroup);
+    pommel.position.y = 0.34;
+    // Cross detail on scabbard
+    const crossV = mesh(new THREE.BoxGeometry(0.015, 0.1, 0.01), M.gold, swordGroup);
+    crossV.position.set(0, -0.1, 0.03);
+    const crossH = mesh(new THREE.BoxGeometry(0.06, 0.015, 0.01), M.gold, swordGroup);
+    crossH.position.set(0, -0.08, 0.03);
+
+    // ---- BOW (on back, below quiver) ----
+    const bowGroup = new THREE.Group();
+    bowGroup.position.set(0.2, 1.2, -0.25);
+    bowGroup.rotation.z = -0.5;
+    character.add(bowGroup);
+
+    const bowCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, -0.4, 0),
+      new THREE.Vector3(0.08, -0.2, 0),
+      new THREE.Vector3(0.1, 0, 0),
+      new THREE.Vector3(0.08, 0.2, 0),
+      new THREE.Vector3(0, 0.4, 0),
+    ]);
+    const bowTube = new THREE.TubeGeometry(bowCurve, 20, 0.015, 6, false);
+    mesh(bowTube, M.leatherDark, bowGroup);
+    // Bow string
+    const stringGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, -0.4, 0),
+      new THREE.Vector3(0, 0.4, 0),
+    ]);
+    bowGroup.add(new THREE.Line(stringGeo, new THREE.LineBasicMaterial({ color: 0xcccccc })));
+
+    // ===== Resize =====
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // ===== Keyboard =====
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'g' || e.key === 'G') grid.visible = !grid.visible;
+      if (e.key === 'r' || e.key === 'R') {
+        camera.position.set(3, 2.5, 5);
+        controls.target.set(0, 1.2, 0);
+      }
+    });
+
+    // ===== Animate =====
+    document.getElementById('loading').style.opacity = '0';
+    setTimeout(() => document.getElementById('loading').remove(), 500);
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+      // Subtle idle breathing
+      character.position.y = Math.sin(t * 2) * 0.01;
+      // Ear twitch
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
